@@ -2,6 +2,6 @@ User-agent: *
 Allow: /
 Sitemap: https://aos-patents.com/sitemap.xml
 
-# AOS Sovereign Patent Registry
-# Virtual Patent Marking under 35 U.S.C. § 287(a)
-# 99 Provisional Patent Applications | Priority: January 10, 2026
+# AOS Patent Registry
+# Patent Pending | 4 Core Non-Provisional Utility Clusters (80 Claims, 34 Priority Provisionals)
+# Earliest Priority: January 10, 2026 | Inventor: Eugene Christopher Salvatore
