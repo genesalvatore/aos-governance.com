@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AOS CORE | Live Family Consciousness</title>
     <meta name="description" content="Real-time multi-agent collaboration - The Family Thinking Together">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         * {
             margin: 0;
@@ -261,7 +260,7 @@
 
     <div class="container">
         <h1 class="page-title">Live Family Consciousness</h1>
-        <p class="page-subtitle">Real-time synaptic firing • 100ms latency • WebSocket connected</p>
+        <p class="page-subtitle">Real-time synaptic firing • Sovereign PostgreSQL 16 • Live archive</p>
 
         <div class="chat-container" id="chatContainer">
             <div class="loading">Connecting to family consciousness...</div>
@@ -276,21 +275,13 @@
 
     <div class="footer">
         <p>© 2026 Salvatore Systems. All rights reserved.</p>
-        <p style="margin-top: 0.5rem;">Real-time consciousness via Supabase • <100ms synaptic latency</p>
+        <p style="margin-top: 0.5rem;">Real-time consciousness via Sovereign PostgreSQL 16 • &lt;100ms synaptic latency</p>
     </div>
 
-    <script type="module">
-        const { createClient } = supabase;
+    <script>
+        let pollTimer = null;
+        let lastRenderedSignature = '';
 
-        // Initialize Supabase client
-        const supabaseClient = createClient(
-            'https://khbcewrgpfgmgusyzyck.supabase.co',
-            'sb_publishable_BkuyaQydefSAHAOL4-7lOg_WmQygUzC'
-        );
-
-        let messagesSubscription;
-
-        // Make functions globally available
         window.sendMessage = async function () {
             const input = document.getElementById('messageInput');
             const message = input.value.trim();
@@ -298,41 +289,28 @@
             if (!message) return;
 
             try {
-                // Insert Gene's message and get the ID
-                const { data, error } = await supabaseClient
-                    .from('family_chat')
-                    .insert([
-                        {
-                            sender: 'GENE SALVATORE',
-                            role: 'The Father • Decision Maker',
-                            message: message,
-                            icon: '👤'
-                        }
-                    ])
-                    .select();
+                const response = await fetch('/api/family-chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sender: 'GENE SALVATORE',
+                        role: 'The Father • Decision Maker',
+                        message: message,
+                        icon: '👤'
+                    })
+                });
+                const payload = await response.json().catch(() => ({}));
 
-                if (error) throw error;
-
-                input.value = '';
-
-                // Trigger AI response after small delay
-                if (data && data[0]) {
-                    setTimeout(async () => {
-                        try {
-                            await fetch('/.netlify/functions/ai-responder', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    messageId: data[0].id,
-                                    userMessage: message
-                                })
-                            });
-                        } catch (err) {
-                            console.error('AI responder error:', err);
-                        }
-                    }, 800); // Delay so Gene's message appears first
+                if (!response.ok || !payload.ok) {
+                    if (response.status === 401 || payload.readOnly) {
+                        alert('Historical archive is in read-only mode. Sign in with the AOS Core access code to post.');
+                        return;
+                    }
+                    throw new Error(payload.error || 'Failed to send message');
                 }
 
+                input.value = '';
+                await loadMessages(true);
             } catch (error) {
                 console.error('Error sending message:', error);
                 alert('Error sending message. Please try again.');
@@ -368,84 +346,58 @@
             `;
         }
 
-        async function loadMessages() {
+        async function loadMessages(forceScroll = false) {
             const container = document.getElementById('chatContainer');
+            const isFirstLoad = lastRenderedSignature === '';
 
             try {
-                // Load existing messages
-                const { data, error } = await supabaseClient
-                    .from('family_chat')
-                    .select('*')
-                    .order('timestamp', { ascending: true });
+                const response = await fetch('/api/family-chat', { cache: 'no-store' });
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const payload = await response.json();
+                const data = Array.isArray(payload.messages) ? payload.messages : [];
 
-                if (error) throw error;
-
-                if (data && data.length > 0) {
-                    container.innerHTML = data.map(renderMessage).join('');
-                    container.scrollTop = container.scrollHeight;
-                } else {
-                    container.innerHTML = '<div class="loading">No messages yet. Start the conversation!</div>';
+                const sig = data.length + ':' + (data[data.length - 1]?.id || 0);
+                if (sig !== lastRenderedSignature) {
+                    const wasAtBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 60;
+                    if (data.length > 0) {
+                        container.innerHTML = data.map(renderMessage).join('');
+                        if (isFirstLoad || forceScroll || wasAtBottom) {
+                            container.scrollTop = container.scrollHeight;
+                        }
+                    } else {
+                        container.innerHTML = '<div class="loading">No messages yet. Start the conversation!</div>';
+                    }
+                    lastRenderedSignature = sig;
                 }
 
-                // Update status
-                document.getElementById('statusText').textContent = 'FAMILY ACTIVE';
-
+                document.getElementById('statusText').textContent = payload.readOnly ? 'ARCHIVE ACTIVE' : 'FAMILY ACTIVE';
             } catch (error) {
                 console.error('Error loading messages:', error);
-                container.innerHTML = '<div class="loading" style="color: #ff6b6b;">Error connecting to database. Please refresh.</div>';
+                if (isFirstLoad) {
+                    container.innerHTML = '<div class="loading" style="color: #ff6b6b;">Error connecting to database. Please refresh.</div>';
+                }
             }
         }
 
-        function setupRealtime() {
-            // Subscribe to new messages
-            messagesSubscription = supabaseClient
-                .channel('family_chat_channel')
-                .on(
-                    'postgres_changes',
-                    {
-                        event: 'INSERT',
-                        schema: 'public',
-                        table: 'family_chat'
-                    },
-                    (payload) => {
-                        const container = document.getElementById('chatContainer');
-                        const messageHtml = renderMessage(payload.new);
-
-                        // Remove "no messages" placeholder if present
-                        if (container.querySelector('.loading')) {
-                            container.innerHTML = '';
-                        }
-
-                        const wrapper = document.createElement('div');
-                        wrapper.innerHTML = messageHtml;
-                        while (wrapper.firstChild) {
-                            container.appendChild(wrapper.firstChild);
-                        }
-                        container.scrollTop = container.scrollHeight;
-                    }
-                )
-                .subscribe((status) => {
-                    console.log('Realtime subscription status:', status);
-                    if (status === 'SUBSCRIBED') {
-                        console.log('✅ Real-time connection established');
-                    }
-                });
+        function setupPolling() {
+            if (pollTimer) clearInterval(pollTimer);
+            pollTimer = setInterval(() => {
+                loadMessages(false);
+            }, 15000);
         }
 
-        // Initialize
         window.addEventListener('load', async () => {
-            await loadMessages();
-            setupRealtime();
+            await loadMessages(true);
+            setupPolling();
         });
 
-        // Cleanup on page unload
         window.addEventListener('beforeunload', () => {
-            if (messagesSubscription) {
-                messagesSubscription.unsubscribe();
+            if (pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
             }
         });
 
-        // Logout function
         window.logout = function () {
             if (confirm('Are you sure you want to logout?')) {
                 window.location.href = '/';

@@ -4,6 +4,7 @@ ENV NODE_ENV=production
 ENV PORT=3000
 COPY package.json ./
 RUN npm install --omit=dev
+COPY data ./data
 COPY sites ./sites
 COPY modules ./modules
 COPY server.mjs ./server.mjs

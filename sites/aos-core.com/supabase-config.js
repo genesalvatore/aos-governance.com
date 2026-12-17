@@ -1,5 +1,4 @@
-// Supabase configuration for AOS CORE
-export const supabaseConfig = {
-    url: 'https://khbcewrgpfgmgusyzyck.supabase.co',
-    publishableKey: 'sb_publishable_BkuyaQydefSAHAOL4-7lOg_WmQygUzC'
+// Migrated off Supabase to sovereign PostgreSQL 16 (/api/family-chat).
+export const familyChatConfig = {
+  endpoint: '/api/family-chat',
 };
