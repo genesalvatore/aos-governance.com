@@ -2300,6 +2300,103 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ========================================================================
+    // 5b. AOS Core Family Consciousness API (`/api/family-chat` & access verify)
+    // ========================================================================
+    if (pathname === "/api/family-chat" && req.method === "GET") {
+      const messages = await loadFamilyChatMessages();
+      const canPost = Boolean(isAuthenticated || verifyHubSyncAuth(req, ""));
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          count: messages.length,
+          readOnly: !canPost,
+          storageEngine: storageEngineName,
+          messages,
+        })
+      );
+      return;
+    }
+
+    if (pathname === "/api/family-chat" && req.method === "POST") {
+      const jsonHeaders = {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      };
+      const canPost = Boolean(isAuthenticated || verifyHubSyncAuth(req, ""));
+      if (!canPost) {
+        res.writeHead(401, jsonHeaders);
+        res.end(
+          JSON.stringify({
+            ok: false,
+            readOnly: true,
+            error: "Read-only archive mode: authentication required to post",
+          })
+        );
+        return;
+      }
+      const clientIp = String(
+        req.headers["cf-connecting-ip"] ||
+          req.headers["x-forwarded-for"] ||
+          req.socket?.remoteAddress ||
+          "unknown"
+      )
+        .split(",")[0]
+        .trim();
+      if (!checkFamilyChatRateLimit(clientIp)) {
+        res.writeHead(429, jsonHeaders);
+        res.end(JSON.stringify({ ok: false, error: "Rate limit exceeded. Try again shortly." }));
+        return;
+      }
+      const rawBody = await readRequestBody(req);
+      let body = {};
+      try {
+        body = JSON.parse(rawBody || "{}");
+      } catch {
+        res.writeHead(400, jsonHeaders);
+        res.end(JSON.stringify({ ok: false, error: "Invalid JSON body" }));
+        return;
+      }
+      const message = String(body.message || "").trim();
+      if (!message || message.length > 2000) {
+        res.writeHead(400, jsonHeaders);
+        res.end(JSON.stringify({ ok: false, error: "Message must be 1 to 2000 characters" }));
+        return;
+      }
+      const sender = String(body.sender || "GENE SALVATORE").trim().slice(0, 80) || "GENE SALVATORE";
+      const role = String(body.role || "The Father • Decision Maker").trim().slice(0, 120);
+      const icon = String(body.icon || "👤").trim().slice(0, 16) || "👤";
+      const inserted = await insertFamilyChatMessage({ sender, role, message, icon });
+      res.writeHead(201, jsonHeaders);
+      res.end(JSON.stringify({ ok: true, message: inserted }));
+      return;
+    }
+
+    if (pathname === "/.netlify/functions/verify-access" && req.method === "POST") {
+      const rawBody = await readRequestBody(req);
+      let body = {};
+      try { body = JSON.parse(rawBody || "{}"); } catch {}
+      const validPass = process.env.AOS_ACCESS_CODE || "A@86ejr90!!2026";
+      if (body.password && (body.password === validPass || body.password === CONFIGURED_PASSCODE)) {
+        const exp = Math.floor(Date.now() / 1000) + MAX_AGE_SECONDS;
+        const sig = hmacSha256Hex(CONFIGURED_PASSCODE, `preview:${exp}`);
+        const cookieVal = encodeURIComponent(`${exp}.${sig}`);
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          "Set-Cookie": `${COOKIE_NAME}=${cookieVal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE_SECONDS}`,
+        });
+        res.end(JSON.stringify({ success: true, redirect: "/family-discussion.html" }));
+        return;
+      }
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ success: false, message: "Invalid access code" }));
+      return;
+    }
+
+    // ========================================================================
     // 6. Lead & Form Ingestion (`POST /api/submissions`, `/api/submit-rfq`, `/`)
     // ========================================================================
     if (req.method === "POST") {
@@ -2501,103 +2598,6 @@ const server = http.createServer(async (req, res) => {
           receivedAt: new Date().toISOString(),
         })
       );
-      return;
-    }
-
-    // ========================================================================
-    // 6b. AOS Core Family Consciousness API (`/api/family-chat`)
-    // ========================================================================
-    if (pathname === "/api/family-chat" && req.method === "GET") {
-      const messages = await loadFamilyChatMessages();
-      const canPost = Boolean(isAuthenticated || verifyHubSyncAuth(req, ""));
-      res.writeHead(200, {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-      });
-      res.end(
-        JSON.stringify({
-          ok: true,
-          count: messages.length,
-          readOnly: !canPost,
-          storageEngine: storageEngineName,
-          messages,
-        })
-      );
-      return;
-    }
-
-    if (pathname === "/api/family-chat" && req.method === "POST") {
-      const jsonHeaders = {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-      };
-      const canPost = Boolean(isAuthenticated || verifyHubSyncAuth(req, ""));
-      if (!canPost) {
-        res.writeHead(401, jsonHeaders);
-        res.end(
-          JSON.stringify({
-            ok: false,
-            readOnly: true,
-            error: "Read-only archive mode: authentication required to post",
-          })
-        );
-        return;
-      }
-      const clientIp = String(
-        req.headers["cf-connecting-ip"] ||
-          req.headers["x-forwarded-for"] ||
-          req.socket?.remoteAddress ||
-          "unknown"
-      )
-        .split(",")[0]
-        .trim();
-      if (!checkFamilyChatRateLimit(clientIp)) {
-        res.writeHead(429, jsonHeaders);
-        res.end(JSON.stringify({ ok: false, error: "Rate limit exceeded. Try again shortly." }));
-        return;
-      }
-      const rawBody = await readRequestBody(req);
-      let body = {};
-      try {
-        body = JSON.parse(rawBody || "{}");
-      } catch {
-        res.writeHead(400, jsonHeaders);
-        res.end(JSON.stringify({ ok: false, error: "Invalid JSON body" }));
-        return;
-      }
-      const message = String(body.message || "").trim();
-      if (!message || message.length > 2000) {
-        res.writeHead(400, jsonHeaders);
-        res.end(JSON.stringify({ ok: false, error: "Message must be 1 to 2000 characters" }));
-        return;
-      }
-      const sender = String(body.sender || "GENE SALVATORE").trim().slice(0, 80) || "GENE SALVATORE";
-      const role = String(body.role || "The Father • Decision Maker").trim().slice(0, 120);
-      const icon = String(body.icon || "👤").trim().slice(0, 16) || "👤";
-      const inserted = await insertFamilyChatMessage({ sender, role, message, icon });
-      res.writeHead(201, jsonHeaders);
-      res.end(JSON.stringify({ ok: true, message: inserted }));
-      return;
-    }
-
-    if (pathname === "/.netlify/functions/verify-access" && req.method === "POST") {
-      const rawBody = await readRequestBody(req);
-      let body = {};
-      try { body = JSON.parse(rawBody || "{}"); } catch {}
-      const validPass = process.env.AOS_ACCESS_CODE || "A@86ejr90!!2026";
-      if (body.password && (body.password === validPass || body.password === CONFIGURED_PASSCODE)) {
-        const exp = Math.floor(Date.now() / 1000) + MAX_AGE_SECONDS;
-        const sig = hmacSha256Hex(CONFIGURED_PASSCODE, `preview:${exp}`);
-        const cookieVal = encodeURIComponent(`${exp}.${sig}`);
-        res.writeHead(200, {
-          "Content-Type": "application/json",
-          "Set-Cookie": `${COOKIE_NAME}=${cookieVal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE_SECONDS}`,
-        });
-        res.end(JSON.stringify({ success: true, redirect: "/family-discussion.html" }));
-        return;
-      }
-      res.writeHead(401, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ success: false, message: "Invalid access code" }));
       return;
     }
 
